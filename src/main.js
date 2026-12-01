@@ -7,6 +7,8 @@ const statusBadge = document.querySelector('#status-badge');
 const toggleBtn = document.querySelector('#toggle-ar');
 const switchBtn = document.querySelector('#switch-camera');
 
+const targetSrc = `${import.meta.env.BASE_URL}targets.mind`;
+
 const setStatus = (text, state = '') => {
   statusBadge.textContent = text;
   statusBadge.className = state ? `status-badge ${state}` : 'status-badge';
@@ -14,7 +16,7 @@ const setStatus = (text, state = '') => {
 
 const mindarThree = new MindARThree({
   container,
-  imageTargetSrc: `${import.meta.env.BASE_URL}targets.mind`,
+  imageTargetSrc: targetSrc,
 });
 
 const { renderer, scene, camera } = mindarThree;
@@ -65,6 +67,86 @@ anchor.onTargetLost = () => {
 let isRunning = false;
 const clock = new THREE.Clock();
 
+function ensureVideoPlayback() {
+  const video = mindarThree.video || container.querySelector('video');
+  if (video) {
+    video.muted = true;
+    video.playsInline = true;
+    video.play().catch(() => {});
+  }
+}
+
+function cleanupFailedStart() {
+  mindarThree.ui?.hideLoading();
+  mindarThree.ui?.hideScanning();
+  if (mindarThree.video) {
+    mindarThree.video.srcObject?.getTracks?.().forEach((track) => track.stop());
+    mindarThree.video.remove();
+    mindarThree.video = null;
+  }
+}
+
+function formatCameraError(camErr) {
+  if (!camErr) return 'Camera access failed';
+  switch (camErr.name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return 'Camera permission denied — allow camera access and tap Start AR';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'No camera found on this device';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'Camera is in use by another app or tab';
+    case 'OverconstrainedError':
+      return 'Requested camera constraints are not supported';
+    default:
+      return `${camErr.name}: ${camErr.message || 'Camera error'}`;
+  }
+}
+
+async function diagnoseFailure(err) {
+  if (err) {
+    return err.message ? `${err.name || 'Error'}: ${err.message}` : String(err);
+  }
+  if (!window.isSecureContext) {
+    return 'HTTPS is required for camera access';
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return 'Camera API is unavailable in this browser';
+  }
+  try {
+    const res = await fetch(targetSrc, { method: 'HEAD' });
+    if (!res.ok) {
+      return `Failed to load targets.mind (HTTP ${res.status})`;
+    }
+  } catch {
+    return 'Failed to fetch targets.mind';
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    stream.getTracks().forEach((track) => track.stop());
+    return 'RETRY_USER_CAMERA';
+  } catch (camErr) {
+    return formatCameraError(camErr);
+  }
+}
+
+function startRenderLoop() {
+  isRunning = true;
+  toggleBtn.textContent = 'Stop AR';
+  toggleBtn.disabled = false;
+  switchBtn.disabled = false;
+  setStatus('Scanning for target...');
+
+  renderer.setAnimationLoop(() => {
+    const delta = clock.getDelta();
+    cube.rotation.x += delta * 0.9;
+    cube.rotation.y += delta * 1.2;
+    renderer.render(scene, camera);
+  });
+}
+
 async function startAR() {
   if (isRunning) return;
   toggleBtn.disabled = true;
@@ -72,28 +154,31 @@ async function startAR() {
 
   try {
     await mindarThree.start();
-    const video = mindarThree.video || container.querySelector('video');
-    if (video) {
-      video.muted = true;
-      video.playsInline = true;
-      video.play().catch(() => {});
-    }
-    isRunning = true;
-    toggleBtn.textContent = 'Stop AR';
-    toggleBtn.disabled = false;
-    switchBtn.disabled = false;
-    setStatus('Scanning for target...');
-
-    renderer.setAnimationLoop(() => {
-      const delta = clock.getDelta();
-      cube.rotation.x += delta * 0.9;
-      cube.rotation.y += delta * 1.2;
-      renderer.render(scene, camera);
-    });
+    ensureVideoPlayback();
+    startRenderLoop();
   } catch (err) {
     console.error('Failed to start MindAR:', err);
+    cleanupFailedStart();
+
+    const reason = await diagnoseFailure(err);
+    if (reason === 'RETRY_USER_CAMERA') {
+      try {
+        mindarThree.shouldFaceUser = true;
+        await mindarThree.start();
+        ensureVideoPlayback();
+        startRenderLoop();
+        return;
+      } catch (retryErr) {
+        console.error('Retry with user camera failed:', retryErr);
+        cleanupFailedStart();
+        setStatus(retryErr?.message || 'Camera failed to start', 'error');
+        toggleBtn.disabled = false;
+        return;
+      }
+    }
+
     toggleBtn.disabled = false;
-    setStatus('Camera or target error (check console / HTTPS)', 'error');
+    setStatus(reason, 'error');
   }
 }
 
