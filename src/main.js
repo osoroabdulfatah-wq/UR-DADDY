@@ -18,6 +18,7 @@ const mindarThree = new MindARThree({
 });
 
 const { renderer, scene, camera } = mindarThree;
+renderer.setClearColor(0x000000, 0);
 
 // Basic lighting for 3D content
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
@@ -71,6 +72,12 @@ async function startAR() {
 
   try {
     await mindarThree.start();
+    const video = mindarThree.video || container.querySelector('video');
+    if (video) {
+      video.muted = true;
+      video.playsInline = true;
+      video.play().catch(() => {});
+    }
     isRunning = true;
     toggleBtn.textContent = 'Stop AR';
     toggleBtn.disabled = false;
