@@ -15,7 +15,19 @@ body {
   isolation: isolate;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+}
+
+#ar-container video {
+  opacity: 1;
+  visibility: visible;
+  display: block;
+}
+
+#ar-container canvas {
+  background: transparent;
+  pointer-events: none;
 }
 
 .hud {
@@ -58,28 +70,36 @@ body {
 .controls {
   pointer-events: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
+  max-width: calc(100vw - 32px);
 }
 
-.controls button {
+.controls button,
+.controls select {
   appearance: none;
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(15, 23, 42, 0.78);
   color: #f8fafc;
-  padding: 10px 16px;
+  padding: 10px 14px;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   backdrop-filter: blur(8px);
   transition: background 0.15s ease, opacity 0.15s ease;
+  max-width: 240px;
+  text-overflow: ellipsis;
 }
 
-.controls button:hover:not(:disabled) {
+.controls button:hover:not(:disabled),
+.controls select:hover:not(:disabled) {
   background: rgba(30, 41, 59, 0.92);
 }
 
-.controls button:disabled {
+.controls button:disabled,
+.controls select:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
