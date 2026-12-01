@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>WebAR — MindAR + Three.js</title>
+  </head>
+  <body>
+    <div id="ar-container"></div>
+
+    <div class="hud">
+      <div id="status-badge" class="status-badge">Ready</div>
+      <div class="controls">
+        <button id="toggle-ar" type="button">Start AR</button>
+        <button id="switch-camera" type="button" disabled>Switch Camera</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
